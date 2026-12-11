@@ -1,5 +1,7 @@
 name: Deploy to Firebase
 
+# Deploys on every push to main once the FIREBASE_SERVICE_ACCOUNT secret is set.
+# Without the secret, the run is skipped instead of failing.
 on:
   push:
     branches: [main]
@@ -8,14 +10,23 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
     steps:
+      - name: Skip when no deploy key is configured
+        if: env.HAS_KEY != 'true'
+        run: echo "FIREBASE_SERVICE_ACCOUNT is not set; skipping deploy. Deploy manually with 'firebase deploy'."
       - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
       - uses: actions/setup-node@v4
+        if: env.HAS_KEY == 'true'
         with:
           node-version: 20
       - name: Write service account key
+        if: env.HAS_KEY == 'true'
         run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
       - name: Deploy hosting and Firestore rules
+        if: env.HAS_KEY == 'true'
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: npx --yes firebase-tools@13 deploy --only hosting,firestore:rules --project trippie-62d14 --non-interactive
