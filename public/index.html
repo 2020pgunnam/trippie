@@ -355,7 +355,7 @@ function layout(){W=innerWidth;H=innerHeight;svg.attr("viewBox",`0 0 ${W} ${H}`)
  setGeo(WORLD);drawRoutes(false);fitTo(scopeFlightsSel(),0)}
 let WORLD=null;
 function setGeo(geo){WORLD=geo;GEO=geo?geo.features.filter(f=>f.id!=="AQ"&&f.geometry).map(f=>({f,id:f.id||(f.properties&&f.properties.id),name:(f.properties&&f.properties.name)||f.id,c:d3.geoCentroid(f)})):[];
- $("#mapnote").textContent=geo?"Map data © amCharts · relief is approximate":"Loading country outlines…";if(geo)setTimeout(buildTex,30)}
+ $("#mapnote").textContent=geo?"Imagery: NASA Blue Marble & Black Marble (GIBS) · Borders © amCharts":"Loading country outlines…";if(geo)setTimeout(buildTex,30)}
 /* country outlines: try several CDN builds until one loads */
 (async()=>{const srcs=[["esm","https://cdn.jsdelivr.net/npm/@amcharts/amcharts4-geodata@4/worldLow.js"],["esm","https://cdn.jsdelivr.net/npm/@amcharts/amcharts5-geodata@5/worldLow.js"],["esm","https://unpkg.com/@amcharts/amcharts5-geodata@5/worldLow.js"],["script","https://cdn.jsdelivr.net/npm/@amcharts/amcharts4-geodata@4/dist/script/worldLow.js"]];
  for(const [k,u] of srcs){try{let g;
@@ -463,25 +463,48 @@ function buildTex(){if(!GEO.length)return;
  const L=new Uint8Array(LN);for(let i=0;i<LN;i++){const v=L0[i]*.9+g1[i]*1.1+g2[i]*1.6;L[i]=v>0?Math.round(255*(1-Math.exp(-v*1.5))):0}
  TEX=T;LIT=L;scheduleGlobe();loadReal()}
 
-/* real imagery: NASA Blue Marble (day), VIIRS night lights, and an elevation map for hillshade */
-const IMGB="https://cdn.jsdelivr.net/npm/three-globe@2.31.0/example/img/";let RT=null,RL=null,realTried=0;
+/* real imagery from NASA GIBS (equirectangular tiles): Blue Marble with shaded relief + bathymetry by day,
+   VIIRS Black Marble city lights by night. A 4096x2048 base loads first; sharper tiles stream in for the area in view. */
+const GIBS="https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/",TS=512,DMAX=7;let RT=null,RL=null,realTried=0;
+const IMGB="https://cdn.jsdelivr.net/npm/three-globe@2.31.0/example/img/";
 const loadImg=u=>new Promise((res,rej)=>{const im=new Image();im.crossOrigin="anonymous";im.decoding="async";im.onload=()=>res(im);im.onerror=rej;im.src=u});
-async function loadReal(){if(realTried)return;realTried=1;try{
- const [day,topo,night]=await Promise.all([loadImg(IMGB+"earth-blue-marble.jpg"),loadImg(IMGB+"earth-topology.png"),loadImg(IMGB+"earth-night.jpg")]);
- const W=day.width,H=day.height,cv=document.createElement("canvas");cv.width=W;cv.height=H;const x=cv.getContext("2d",{willReadFrequently:true});
- x.imageSmoothingQuality="high";x.drawImage(topo,0,0,W,H);const tp=x.getImageData(0,0,W,H).data;
+const tileURL=(k,z,y,x)=>GIBS+(k==="d"?"BlueMarble_ShadedRelief_Bathymetry":"VIIRS_Black_Marble")+"/default/500m/"+z+"/"+y+"/"+x+(k==="d"?".jpeg":".png");
+/* light value from a night pixel: drops the dark blue/grey background, keeps warm and white lights */
+const litOf=(r,g,b)=>{const lum=.3*r+.6*g+.1*b;if(b>r*1.5+12)return 0;const v=(lum-34)/170;return v>0?Math.round(255*Math.min(1,Math.pow(v,.8))):0};
+function drawBorders(x,W,ox,oy){if(!GEO.length)return;const pj=d3.geoEquirectangular().scale(W/(2*Math.PI)).translate([W/2-ox,W/4-oy]).precision(.1),pp=d3.geoPath(pj,x);x.strokeStyle="rgba(255,255,255,.24)";x.lineWidth=1.1;x.lineJoin="round";x.beginPath();GEO.forEach(d=>pp(d.f));x.stroke()}
+async function loadReal(){if(realTried)return;realTried=1;const W=4096,H=2048,cv=document.createElement("canvas");cv.width=W;cv.height=H;const x=cv.getContext("2d",{willReadFrequently:true});
+ let day,night;
+ try{const z=2,nx=8,ny=4,jobs=[];for(let ty=0;ty<ny;ty++)for(let tx=0;tx<nx;tx++){jobs.push(loadImg(tileURL("d",z,ty,tx)).then(im=>[0,tx,ty,im]));jobs.push(loadImg(tileURL("n",z,ty,tx)).then(im=>[1,tx,ty,im]))}
+  const got=await Promise.all(jobs);const dc=document.createElement("canvas"),nc=document.createElement("canvas");dc.width=nc.width=W;dc.height=nc.height=H;const dx=dc.getContext("2d"),nx2=nc.getContext("2d");
+  got.forEach(([k,tx,ty,im])=>(k?nx2:dx).drawImage(im,tx*TS,ty*TS));day=dc;night=nc}
+ catch(e){try{[day,night]=await Promise.all([loadImg(IMGB+"earth-blue-marble.jpg"),loadImg(IMGB+"earth-night.jpg")])}catch(e2){console.warn("Using drawn terrain; satellite imagery didn't load.");return}}
  x.drawImage(night,0,0,W,H);const nt=x.getImageData(0,0,W,H).data;
- x.drawImage(day,0,0,W,H);
- if(GEO.length){const pj=d3.geoEquirectangular().scale(W/(2*Math.PI)).translate([W/2,H/2]).precision(.1),pp=d3.geoPath(pj,x);x.strokeStyle="rgba(255,255,255,.22)";x.lineWidth=1.1;x.lineJoin="round";GEO.forEach(d=>{x.beginPath();pp(d.f);x.stroke()})}
- const D=x.getImageData(0,0,W,H).data,L=new Uint8Array(W*H);
- for(let y=0;y<H;y++){const yu=Math.max(0,y-1)*W,yd=Math.min(H-1,y+1)*W,row=y*W;for(let i=0;i<W;i++){const k=row+i,q=k*4,e=tp[q];
-   if(e>2){const xl=(row+(i-1+W)%W)*4,xr=(row+(i+1)%W)*4;const gx=tp[xr]-tp[xl],gy=tp[(yd+i)*4]-tp[(yu+i)*4];
-    const sh=Math.max(.62,Math.min(1.5,1+(gx+gy)*.016)),lift=1.06;D[q]=D[q]*sh*lift;D[q+1]=D[q+1]*sh*lift;D[q+2]=D[q+2]*sh*lift}
-   const m=Math.max(nt[q],nt[q+1],nt[q+2]),v=(m-16)/239;L[k]=v>0?Math.round(255*Math.pow(v,1.15)):0}}
- RT={w:W,h:H,d:D};RL=L;scheduleGlobe()}catch(e){console.warn("Using drawn terrain; satellite imagery didn't load.",e)}}
+ x.drawImage(day,0,0,W,H);drawBorders(x,W,0,0);const D=x.getImageData(0,0,W,H).data,L=new Uint8Array(W*H);
+ for(let k=0,q=0;k<W*H;k++,q+=4)L[k]=litOf(nt[q],nt[q+1],nt[q+2]);
+ RT={w:W,h:H,d:D};RL=L;scheduleGlobe();wantDetail()}
+/* detail tiles */
+const DT={z:0,day:new Map(),night:new Map(),pend:new Set(),q:[],busy:0};
+const tkey=(z,y,x)=>(z*1024+y)*2048+x;
+function wantDetail(){if(!RT||!GEO)return;const dpr=Math.min(1.5,devicePixelRatio||1),ppd=proj.scale()*dpr*Math.PI/180;
+ if(ppd<=RT.w/360*1.15){DT.z=0;return}
+ let z=3;while(z<DMAX&&TS*Math.pow(2,z+1)/360<ppd)z++;DT.z=z;const td=180/(1<<z),S=sunVec(),c=[-rot[0],-rot[1]],need=[];const seen=new Set();
+ for(let i=0;i<=24;i++)for(let j=0;j<=24;j++){const ll=proj.invert([innerWidth*i/24,innerHeight*j/24]);if(!ll||!isFinite(ll[0])||d3.geoDistance(ll,c)>Math.PI/2-.01)continue;
+  const tx=Math.floor((ll[0]+180)/td),ty=Math.floor((90-ll[1])/td);for(const [ax,ay] of [[tx,ty],[tx+1,ty],[tx,ty+1]]){const X=((ax%(2<<z))+(2<<z))%(2<<z),Y=Math.min((1<<z)-1,ay),k=tkey(z,Y,X);if(seen.has(k))continue;seen.add(k);
+   const lo=(X+.5)*td-180,la=90-(Y+.5)*td,cl=Math.cos(la*Math.PI/180),sd2=cl*Math.cos(lo*Math.PI/180)*S[0]+cl*Math.sin(lo*Math.PI/180)*S[1]+Math.sin(la*Math.PI/180)*S[2];
+   need.push([z,Y,X,k,sd2<.25])}}
+ DT.q=need.slice(0,90);DT.keep=seen;pump()}
+function pump(){while(DT.busy<8&&DT.q.length){const [z,y,x,k,nightToo]=DT.q.shift();if(z!==DT.z)continue;
+  if(!DT.day.has(k)&&!DT.pend.has("d"+k)){DT.pend.add("d"+k);DT.busy++;fetchTile("d",z,y,x,k)}
+  if(nightToo&&!DT.night.has(k)&&!DT.pend.has("n"+k)){DT.pend.add("n"+k);DT.busy++;fetchTile("n",z,y,x,k)}}}
+const tcv=document.createElement("canvas");tcv.width=tcv.height=TS;const tcx=tcv.getContext("2d",{willReadFrequently:true});
+async function fetchTile(kind,z,y,x,k){try{const im=await loadImg(tileURL(kind,z,y,x));tcx.clearRect(0,0,TS,TS);tcx.drawImage(im,0,0);
+  if(kind==="d"){drawBorders(tcx,TS*Math.pow(2,z+1),x*TS,y*TS);const id=tcx.getImageData(0,0,TS,TS).data;put(DT.day,k,id,120)}
+  else{const id=tcx.getImageData(0,0,TS,TS).data,L=new Uint8Array(TS*TS);for(let i=0,q=0;i<L.length;i++,q+=4)L[i]=litOf(id[q],id[q+1],id[q+2]);put(DT.night,k,L,60)}
+  scheduleGlobe2()}catch(e){}finally{DT.pend.delete(kind+k);DT.busy--;pump()}}
+function put(M,k,v,cap){M.set(k,v);if(M.size>cap)for(const kk of M.keys()){if(M.size<=cap)break;if(!DT.keep||!DT.keep.has(kk))M.delete(kk)}}
 function sunVec(){const d=new Date(),n=(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-Date.UTC(d.getUTCFullYear(),0,0))/864e5;const dec=-23.44*Math.cos(2*Math.PI/365*(n+10))*Math.PI/180;const hrs=d.getUTCHours()+d.getUTCMinutes()/60;const lon=(-(hrs-12)*15)*Math.PI/180;return[Math.cos(dec)*Math.cos(lon),Math.cos(dec)*Math.sin(lon),Math.sin(dec)]}
 const gcv=document.getElementById("globe"),gctx=gcv.getContext("2d");let gRAF=0;
-function scheduleGlobe(){moving=1;clearTimeout(mvT);mvT=setTimeout(()=>{moving=0;scheduleGlobe2()},160);scheduleGlobe2()}
+function scheduleGlobe(){moving=1;clearTimeout(mvT);mvT=setTimeout(()=>{moving=0;scheduleGlobe2();wantDetail()},160);scheduleGlobe2()}
 function scheduleGlobe2(){if(gRAF)return;gRAF=requestAnimationFrame(()=>{gRAF=0;renderGlobe(moving?.5:Math.min(1.5,devicePixelRatio||1))})}
 function renderGlobe(q){const cw=innerWidth,ch=innerHeight,w=Math.round(cw*q),hh=Math.round(ch*q);if(gcv.width!==w||gcv.height!==hh){gcv.width=w;gcv.height=hh}
  gctx.clearRect(0,0,w,hh);const [tx,ty]=proj.translate(),R=proj.scale()*q,cx=tx*q,cy=ty*q;
@@ -489,19 +512,25 @@ function renderGlobe(q){const cw=innerWidth,ch=innerHeight,w=Math.round(cw*q),hh
  const img=gctx.createImageData(x1-x0,y1-y0),D=img.data,bw=x1-x0;
  const l0=rot[0]*Math.PI/180,p0=rot[1]*Math.PI/180,cp=Math.cos(p0),spp=Math.sin(p0);
  const S=sunVec(),cl=Math.cos(l0),sl=Math.sin(l0),Sx=S[0]*cl-S[1]*sl,Sy=S[0]*sl+S[1]*cl,Sz=S[2];
- const T=TEX,L=LIT,LW2=TW*2,LH2=TH*2-1,iR=1/R,TWf=TW/(2*Math.PI),THf=TH/Math.PI,PI=Math.PI;
+ const DZ=DT.z,DK=DZ?(1<<DZ)/PI:0;let lk=-1,ld=null,ln=null;const T=TEX,L=LIT,LW2=TW*2,LH2=TH*2-1,iR=1/R,TWf=TW/(2*Math.PI),THf=TH/Math.PI,PI=Math.PI;
  for(let py=y0;py<y1;py++){const sy=(cy-py-.5)*iR,sy2=sy*sy;let o=(py-y0)*bw*4+0;
   for(let px=x0;px<x1;px++,o+=4){const sx=(px+.5-cx)*iR,r2=sx*sx+sy2;if(r2>=1){continue}
    const Xr=Math.sqrt(1-r2),x=Xr*cp+sy*spp,z=sy*cp-Xr*spp,y=sx;
    const cz=x*Sx+y*Sy+z*Sz,day=Math.max(0,Math.min(1,(cz+.08)/.22)),limb=.62+.38*Xr;
    let r,g,b;
-   if(RT){let lon=Math.atan2(y,x)-l0;lon=lon-2*PI*Math.floor((lon+PI)/(2*PI));const lat=Math.asin(z<-1?-1:z>1?1:z);
+   if(RT){let lon=Math.atan2(y,x)-l0;lon=lon-2*PI*Math.floor((lon+PI)/(2*PI));const lat=Math.asin(z<-1?-1:z>1?1:z);let lt=-1,done=false;
+    if(DZ){const gx=(lon+PI)*DK,gy=(PI/2-lat)*DK,tx=Math.floor(gx),ty=Math.floor(gy),k=tkey(DZ,ty,tx);
+     if(k!==lk){lk=k;ld=DT.day.get(k);ln=DT.night.get(k)}
+     if(ld){let fx=(gx-tx)*TS-.5,fy=(gy-ty)*TS-.5;if(fx<0)fx=0;else if(fx>TS-1.001)fx=TS-1.001;if(fy<0)fy=0;else if(fy>TS-1.001)fy=TS-1.001;
+      const X0=fx|0,Y0=fy|0,ax=fx-X0,ay=fy-Y0,k00=Y0*TS+X0,k10=k00+1,k01=k00+TS,k11=k01+1,w00=(1-ax)*(1-ay),w10=ax*(1-ay),w01=(1-ax)*ay,w11=ax*ay,i00=k00*4,i10=k10*4,i01=k01*4,i11=k11*4,d=ld;
+      r=d[i00]*w00+d[i10]*w10+d[i01]*w01+d[i11]*w11;g=d[i00+1]*w00+d[i10+1]*w10+d[i01+1]*w01+d[i11+1]*w11;b=d[i00+2]*w00+d[i10+2]*w10+d[i01+2]*w01+d[i11+2]*w11;
+      if(ln&&day<1)lt=(ln[k00]*w00+ln[k10]*w10+ln[k01]*w01+ln[k11]*w11)/255;done=true}}
     const W=RT.w,H=RT.h,d=RT.d;let fx=(lon+PI)*W/(2*PI)-.5,fy=(PI/2-lat)*H/PI-.5;if(fy<0)fy=0;else if(fy>H-1)fy=H-1;
     const X0=Math.floor(fx),Y0=Math.floor(fy),ax=fx-X0,ay=fy-Y0,xa=(X0+W)%W,xb=(xa+1)%W,ya=Y0*W,yb=Math.min(Y0+1,H-1)*W;
     const k00=ya+xa,k10=ya+xb,k01=yb+xa,k11=yb+xb,w00=(1-ax)*(1-ay),w10=ax*(1-ay),w01=(1-ax)*ay,w11=ax*ay,i00=k00*4,i10=k10*4,i01=k01*4,i11=k11*4;
-    r=d[i00]*w00+d[i10]*w10+d[i01]*w01+d[i11]*w11;g=d[i00+1]*w00+d[i10+1]*w10+d[i01+1]*w01+d[i11+1]*w11;b=d[i00+2]*w00+d[i10+2]*w10+d[i01+2]*w01+d[i11+2]*w11;
+    if(!done){r=d[i00]*w00+d[i10]*w10+d[i01]*w01+d[i11]*w11;g=d[i00+1]*w00+d[i10+1]*w10+d[i01+1]*w01+d[i11+1]*w11;b=d[i00+2]*w00+d[i10+2]*w10+d[i01+2]*w01+d[i11+2]*w11}
     const amb=.07+.93*day;r*=amb*limb;g*=amb*limb;b*=amb*limb;
-    if(day<1){const lt=(RL[k00]*w00+RL[k10]*w10+RL[k01]*w01+RL[k11]*w11)/255;if(lt>.004){const n=(1-day)*Math.min(1,lt*1.25),h2=lt*lt;r=r*(1-n*.4)+n*255;g=g*(1-n*.4)+n*(165+80*h2);b=b*(1-n*.4)+n*(78+150*h2)}}
+    if(day<1){if(lt<0)lt=(RL[k00]*w00+RL[k10]*w10+RL[k01]*w01+RL[k11]*w11)/255;if(lt>.004){const n=(1-day)*lt,h2=lt*lt;r=r*(1-n*.4)+n*255;g=g*(1-n*.4)+n*(165+80*h2);b=b*(1-n*.4)+n*(78+150*h2)}}
    }else if(T){let lon=Math.atan2(y,x)-l0;lon=lon-2*PI*Math.floor((lon+PI)/(2*PI));const lat=Math.asin(z<-1?-1:z>1?1:z);
     let ix=Math.floor((lon+PI)*TWf);if(ix>=TW)ix-=TW;let iy=Math.floor((PI/2-lat)*THf);if(iy>=TH)iy=TH-1;const ti=iy*TW+ix,t3=ti*3;
     r=T[t3];g=T[t3+1];b=T[t3+2];
