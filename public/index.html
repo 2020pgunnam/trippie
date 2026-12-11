@@ -23,7 +23,7 @@ button{cursor:pointer;border:0;background:none}
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-const firebaseConfig={apiKey:"AIzaSyC52x7gYP8v2yMmFwrawOStMtTfCVVT50U",authDomain:(/\.(web\.app|firebaseapp\.com)$/.test(location.hostname)?location.hostname:"trippie-62d14.firebaseapp.com"),projectId:"trippie-62d14",storageBucket:"trippie-62d14.firebasestorage.app",messagingSenderId:"614838694254",appId:"1:614838694254:web:a9c182161cf4a59732917f",measurementId:"G-76Z20RDVRQ"};
+const firebaseConfig={apiKey:"AIzaSyC52x7gYP8v2yMmFwrawOStMtTfCVVT50U",authDomain:"trippie-62d14.firebaseapp.com",projectId:"trippie-62d14",storageBucket:"trippie-62d14.firebasestorage.app",messagingSenderId:"614838694254",appId:"1:614838694254:web:a9c182161cf4a59732917f",measurementId:"G-76Z20RDVRQ"};
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
 let fs;try{fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){fs=initializeFirestore(app,{})}
 window.__authErr=null;getRedirectResult(auth).catch(e=>{window.__authErr=e;const el=document.getElementById("lerr");if(el)el.textContent="Sign-in failed: "+(e&&e.code||e)});
