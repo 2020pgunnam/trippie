@@ -4,7 +4,7 @@ A personal trip and flight tracker: a spinnable globe of every route you've flow
 plans attached (stays, food, activities), flight stats, and a yearly passport.
 Sign in with Google; each person's data is private to their account.
 
-- **Live site:** https://trippie-62d14.web.app
+- **Live site:** https://trippie.web.app (also https://trippie-62d14.web.app)
 - **Stack:** one static page (`public/index.html`) + Firebase Auth (Google) + Cloud Firestore.
 - **Data model:** `users/{uid}/trips|flights|plans|airports/{id}`. Rules in `firestore.rules`
   allow a signed-in user to read and write only their own documents.
