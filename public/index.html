@@ -194,6 +194,12 @@ window.__fbr({
 .lkrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .lkbtn{min-height:44px;padding:0 18px;border-radius:12px;background:#3f7cf0;color:#fff;font-weight:500}
 .lkbtn:disabled{opacity:.6}
+.fg>*{order:10}.fg>.o-fl{order:1}.fg>.o-dt{order:2}.fg>.o-lk{order:3}.fg>.o-res{order:4}.fg>.o-fr{order:5}.fg>.o-to{order:6}
+.fg.apm>.o-fr{order:1}.fg.apm>.o-to{order:2}.fg.apm>.o-dt{order:3}.fg.apm>.o-lk{order:4}.fg.apm>.o-res{order:5}.fg.apm>.o-fl{order:6}
+.lkbtn.cancel{background:#3a3c46;color:var(--ink)}
+.spin{display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border:2px solid #6b7080;border-top-color:#9db8ff;border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
 .lkhint,.lkmsg{color:var(--mute);font-size:13px;line-height:1.45}
 .lkmsg{margin:4px 0 8px}
 .lkc{display:grid;gap:2px;width:100%;text-align:start;background:var(--card);border-radius:12px;padding:10px 12px;margin-top:6px;border:2px solid transparent}
@@ -659,7 +665,7 @@ $("#pps").onclick=async()=>{const o=PP.o,y=PP.y;const t=`My ${y} in the air: ${o
 /* ---------- forms ---------- */
 let saveFn=null,lastFocus=null;
 function open(html,fn){lastFocus=document.activeElement;$("#form").innerHTML=html;saveFn=fn;$("#modal").hidden=false;const i=$("#form").querySelector("input,select,textarea");if(i)i.focus()}
-function close(){$("#modal").hidden=true;saveFn=null;if(lastFocus&&lastFocus.focus)lastFocus.focus()}
+function close(){if(LK.abort){LK.abort();LK.abort=null}$("#modal").hidden=true;saveFn=null;if(lastFocus&&lastFocus.focus)lastFocus.focus()}
 let downOnBackdrop=false;
 $("#modal").addEventListener("pointerdown",e=>{downOnBackdrop=e.target.id==="modal"});
 $("#modal").addEventListener("click",e=>{if(e.target.id==="modal"&&downOnBackdrop)close();downOnBackdrop=false});
@@ -672,12 +678,12 @@ function flightForm(id,trip){const f=id?S.flights[id]:{tripId:trip||"",date:toda
  open(`<h2>${id?"Edit flight":"Add a flight"}</h2>
  <div class="seg" role="radiogroup" aria-label="How to add"><button type="button" role="radio" data-mode="num" aria-checked="${mode==="num"}">Flight number</button><button type="button" role="radio" data-mode="ap" aria-checked="${mode==="ap"}">Airports</button></div>
  <div class="fg">
- <label>Flight number<input name="flight" placeholder="UA 64" value="${esc(f.flight)}" autocomplete="off"></label>
- <label>Date<input name="date" type="date" required value="${esc(f.date)}"></label>
- <div class="full lkrow" data-num><button type="button" class="lkbtn" id="lkGo">Find flight</button><span class="lkhint">${S.settings&&S.settings.adbKey?"Looks up the exact flight on that date.":"Finds the route. Add a lookup key in your profile menu for exact dates and times."}</span></div>
- <div class="full" id="lkRes" data-num aria-live="polite"></div>
- <label>From (airport code)<input name="from" required maxlength="4" placeholder="ORD" value="${esc(f.from)}" style="text-transform:uppercase"></label>
- <label>To (airport code)<input name="to" required maxlength="4" placeholder="LIS" value="${esc(f.to)}" style="text-transform:uppercase"></label>
+ <label class="o-fl">Flight number<input name="flight" placeholder="UA 64" value="${esc(f.flight)}" autocomplete="off"></label>
+ <label class="o-dt">Date<input name="date" type="date" required value="${esc(f.date)}"></label>
+ <div class="full lkrow o-lk"><button type="button" class="lkbtn" id="lkGo">Find flight</button><span class="lkhint" id="lkHint"></span></div>
+ <div class="full o-res" id="lkRes" aria-live="polite"></div>
+ <label class="o-fr">From (airport code)<input name="from" required maxlength="4" placeholder="ORD" value="${esc(f.from)}" style="text-transform:uppercase"></label>
+ <label class="o-to">To (airport code)<input name="to" required maxlength="4" placeholder="LIS" value="${esc(f.to)}" style="text-transform:uppercase"></label>
  <label>Airline<input name="airline" placeholder="From flight number" value="${esc(f.airline)}"></label>
  <label>Confirmation<input name="conf" value="${esc(f.conf)}"></label>
  <label class="full">Trip<select name="tripId">${tripOpts(f.tripId)}</select></label>
@@ -686,34 +692,77 @@ function flightForm(id,trip){const f=id?S.flights[id]:{tripId:trip||"",date:toda
   const pick=LK.pick;if(pick){[[d.from,pick.fromA],[d.to,pick.toA]].forEach(([c,a])=>{if(c&&a&&!ap(c)&&a.lat!=null)save("airports",c,{lat:a.lat,lon:a.lon,city:a.city||c,country:a.country||""})});if(pick.dep&&!d.note)d.note=pick.note}
   LK.pick=null;const nidv=id||nid("f");save("flights",nidv,{...(id?S.flights[id]:{}),...d});
   if(!ap(d.from)&&!(pick&&pick.fromA)||!ap(d.to)&&!(pick&&pick.toA))toast("Add "+[d.from,d.to].filter(c=>!ap(c)).join(" and ")+" under Stats to map it.")});
- LK.pick=null;const F=$("#form");
- const setMode=m=>{F.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-checked",b.dataset.mode===m));F.querySelectorAll("[data-num]").forEach(e=>e.hidden=m!=="num");F.elements.flight.placeholder=m==="num"?"UA 64":"Optional"};
+ LK.pick=null;const F=$("#form");let ctl=null;
+ let curMode=mode;const hasKey=()=>!!(S.settings&&S.settings.adbKey);
+ const setMode=m=>{curMode=m;F.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-checked",b.dataset.mode===m));F.querySelector(".fg").classList.toggle("apm",m==="ap");F.elements.flight.placeholder=m==="num"?"UA 64":"Filled in when you pick a flight";
+  if(ctl)ctl.abort();$("#lkRes").innerHTML="";$("#lkGo").textContent=m==="num"?"Find flight":"Find flights";
+  $("#lkHint").textContent=m==="num"?(hasKey()?"Looks up the exact flight on that date.":"Finds the route. Add a lookup key in your profile menu for exact dates and times."):(hasKey()?"Lists every flight on this route that day.":"Needs a lookup key (profile menu → Flight lookup key). You can also just type the airports and save.")};
  setMode(mode);F.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
- const go=async()=>{const num=F.elements.flight.value,date=F.elements.date.value,out=$("#lkRes"),btn=$("#lkGo");
+ const btn=$("#lkGo");
+ const reset=()=>{ctl=null;btn.textContent="Find flight";btn.classList.remove("cancel")};
+ const show=(r,num,date,pending)=>{const out=$("#lkRes");if(!out)return;
+  if(!r.legs.length){out.innerHTML=`<p class="lkmsg">${r.exact?`No ${esc(fmtNum(num))} found on ${esc(sd(date))}. Check the date, or switch to Airports.`:`Couldn't find ${esc(fmtNum(num))}. Check the number, or switch to Airports.`}</p>`;return}
+  const note=pending?`<p class="lkmsg"><span class="spin" aria-hidden="true"></span>Route found. Checking the exact flight on ${esc(sd(date))}…</p>`:r.exact?"":`<p class="lkmsg">This is the route ${esc(fmtNum(num))} flies now. Airlines change routes, so check it matches your trip.${r.keyErr?` (Exact lookup: ${esc(r.keyErr)}.)`:""}</p>`;
+  out.innerHTML=note+r.legs.map((l,i)=>`<button type="button" class="lkc" data-i="${i}" aria-pressed="false"><b>${l.number?esc(fmtNum(l.number))+" · ":""}${esc(l.from||"?")} → ${esc(l.to||"?")}</b><span>${esc([l.fromA&&l.fromA.city,l.toA&&l.toA.city].filter(Boolean).join(" to "))}</span>${l.dep?`<span>${esc(tm(l.dep))} – ${esc(tm(l.arr))}${l.aircraft?" · "+esc(l.aircraft):""}${l.status?" · "+esc(l.status):""}</span>`:""}</button>`).join("");
+  const choose=i=>{const l=r.legs[i];F.elements.from.value=l.from||"";F.elements.to.value=l.to||"";const fn=fmtNum(l.number||num);F.elements.flight.value=fn;const code=fn.slice(0,2);F.elements.airline.value=AL[code]||l.airline||"";
+   LK.pick={...l,note:l.dep?`Scheduled ${tm(l.dep)} – ${tm(l.arr)}${l.aircraft?", "+l.aircraft:""}`:""};out.querySelectorAll(".lkc").forEach(b=>b.setAttribute("aria-pressed",b.dataset.i==i))};
+  out.querySelectorAll(".lkc").forEach(b=>b.onclick=()=>choose(+b.dataset.i));if(r.legs.length===1)choose(0)};
+ const goRoute=async()=>{const fr=F.elements.from.value.trim().toUpperCase(),to=F.elements.to.value.trim().toUpperCase(),date=F.elements.date.value,out=$("#lkRes");
+  if(!/^[A-Z]{3}$/.test(fr)||!/^[A-Z]{3}$/.test(to)){out.innerHTML=`<p class="lkmsg">Enter both airport codes, like ORD and DCA.</p>`;(fr?F.elements.to:F.elements.from).focus();return}
+  if(!date){out.innerHTML=`<p class="lkmsg">Pick the date first.</p>`;return}
+  if(!hasKey()){out.innerHTML=`<p class="lkmsg">Searching by route needs a lookup key. Add one under your profile picture → Flight lookup key, or just save with the airports.</p>`;return}
+  const my=ctl=new AbortController();LK.abort=()=>my.abort();btn.textContent="Cancel";btn.classList.add("cancel");
+  out.innerHTML=`<p class="lkmsg"><span class="spin" aria-hidden="true"></span>Searching flights ${esc(fr)} → ${esc(to)} on ${esc(sd(date))}…</p>`;
+  try{const r=await routeSearch(fr,to,date,my.signal);if(ctl!==my)return;
+   if(r.err){out.innerHTML=`<p class="lkmsg">Route search didn't work: ${esc(r.err)}. You can still save with just the airports.</p>`;return}
+   if(!r.legs.length){out.innerHTML=`<p class="lkmsg">No nonstop ${esc(fr)} → ${esc(to)} flights found on ${esc(sd(date))}. You can still save with just the airports.</p>`;return}
+   show(r,"",date,false);const msg=document.createElement("p");msg.className="lkmsg";msg.textContent=r.legs.length+" flight"+(r.legs.length>1?"s":"")+" found. Pick yours.";out.prepend(msg)}
+  catch(e){if(my.signal.aborted){if($("#lkRes"))$("#lkRes").innerHTML=`<p class="lkmsg">Search canceled.</p>`}else out.innerHTML=`<p class="lkmsg">Route search didn't work right now. You can still save with just the airports.</p>`}
+  finally{if(ctl===my)reset()}};
+ const go=async()=>{if(ctl){ctl.abort();return}if(curMode==="ap")return goRoute();
+  const num=F.elements.flight.value,date=F.elements.date.value,out=$("#lkRes");
   if(!/^[A-Z0-9]{2}\s*\d{1,4}[A-Z]?$/i.test(num.trim())){out.innerHTML=`<p class="lkmsg">Enter a flight number like UA 64 or WN 3723.</p>`;F.elements.flight.focus();return}
-  btn.disabled=true;btn.textContent="Searching…";out.innerHTML="";
-  try{const r=await lookupFlight(num,date);
-   if(!r.legs.length){out.innerHTML=`<p class="lkmsg">${r.exact?`No ${esc(fmtNum(num))} found on ${esc(sd(date))}. Check the date, or switch to Airports.`:`Couldn't find ${esc(fmtNum(num))}. Check the number, or switch to Airports.`}</p>`;return}
-   const note=r.exact?"":`<p class="lkmsg">This is the route ${esc(fmtNum(num))} flies now. Airlines change routes, so check it matches your trip.${r.keyErr?` (Exact lookup failed: ${esc(r.keyErr)}.)`:""}</p>`;
-   out.innerHTML=note+r.legs.map((l,i)=>`<button type="button" class="lkc" data-i="${i}" aria-pressed="false"><b>${esc(l.from||"?")} → ${esc(l.to||"?")}</b><span>${esc([l.fromA&&l.fromA.city,l.toA&&l.toA.city].filter(Boolean).join(" to "))}</span>${l.dep?`<span>${esc(tm(l.dep))} – ${esc(tm(l.arr))}${l.aircraft?" · "+esc(l.aircraft):""}${l.status?" · "+esc(l.status):""}</span>`:""}</button>`).join("");
-   const choose=i=>{const l=r.legs[i];F.elements.from.value=l.from||"";F.elements.to.value=l.to||"";F.elements.flight.value=fmtNum(num);const code=fmtNum(num).slice(0,2);F.elements.airline.value=AL[code]||l.airline||"";
-    LK.pick={...l,note:l.dep?`Scheduled ${tm(l.dep)} – ${tm(l.arr)}${l.aircraft?", "+l.aircraft:""}`:""};out.querySelectorAll(".lkc").forEach(b=>b.setAttribute("aria-pressed",b.dataset.i==i))};
-   out.querySelectorAll(".lkc").forEach(b=>b.onclick=()=>choose(+b.dataset.i));if(r.legs.length===1)choose(0)}
-  catch(e){out.innerHTML=`<p class="lkmsg">Lookup didn't work right now. You can still type the airports.</p>`}
-  finally{btn.disabled=false;btn.textContent="Find flight"}};
- $("#lkGo").onclick=go;F.elements.flight.addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("#lkGo").closest("[hidden]")){e.preventDefault();go()}})}
-const LK={pick:null};
+  const my=ctl=new AbortController();LK.abort=()=>my.abort();btn.textContent="Cancel";btn.classList.add("cancel");
+  out.innerHTML=`<p class="lkmsg"><span class="spin" aria-hidden="true"></span>Searching for ${esc(fmtNum(num))}…</p>`;
+  try{const r=await lookupFlight(num,date,my.signal,p=>{if(ctl===my)show(p,num,date,true)});if(ctl===my)show(r,num,date,false)}
+  catch(e){if(my.signal.aborted){if($("#lkRes"))$("#lkRes").innerHTML=`<p class="lkmsg">Search canceled.</p>`}else out.innerHTML=`<p class="lkmsg">Lookup didn't work right now. You can still type the airports.</p>`}
+  finally{if(ctl===my)reset()}};
+ $("#lkGo").onclick=go;[F.elements.flight,F.elements.from,F.elements.to].forEach(el=>el.addEventListener("keydown",e=>{if(e.key==="Enter"&&(el===F.elements.flight)===(curMode==="num")){e.preventDefault();go()}}))}
+const LK={pick:null,abort:null};
 const fmtNum=s=>{const n=String(s||"").replace(/\s+/g,"").toUpperCase();return n?n.slice(0,2)+" "+n.slice(2):""};
 const tm=s=>{if(!s)return "";const m=String(s).match(/(\d{1,2}):(\d{2})/);if(!m)return s;let H=+m[1];const ap2=H>=12?"PM":"AM";H=H%12||12;return `${H}:${m[2]} ${ap2}`};
 const normA=(a,fallback)=>a?{lat:a.location?a.location.lat:a.latitude,lon:a.location?a.location.lon:a.longitude,city:a.municipalityName||a.municipality||a.shortName||a.name||fallback,country:a.countryCode||a.country_iso_name||""}:null;
-async function lookupFlight(num,date){const n=String(num).replace(/\s+/g,"").toUpperCase();let keyErr="";const key=S.settings&&S.settings.adbKey;
- if(key&&date){try{const r=await fetch(`https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(n)}/${encodeURIComponent(date)}?withAircraftImage=false&withLocation=false&dateLocalRole=Departure`,{headers:{"X-RapidAPI-Key":key,"X-RapidAPI-Host":"aerodatabox.p.rapidapi.com"}});
-  if(r.status===204||r.status===404)return{exact:true,legs:[]};
-  if(r.ok){const j=await r.json();const arr=Array.isArray(j)?j:[j];return{exact:true,legs:arr.filter(x=>x&&x.departure&&x.arrival).map(x=>({from:(x.departure.airport||{}).iata,to:(x.arrival.airport||{}).iata,fromA:normA(x.departure.airport),toA:normA(x.arrival.airport),dep:(x.departure.scheduledTime||{}).local,arr:(x.arrival.scheduledTime||{}).local,airline:(x.airline||{}).name,aircraft:(x.aircraft||{}).model,status:x.status&&x.status!=="Unknown"?x.status:""}))}}
-  keyErr=r.status===401||r.status===403?"lookup key not accepted":r.status===429?"monthly lookup limit reached":"that date may be out of range"}catch(e){keyErr="network error"}}
- const r=await fetch("https://api.adsbdb.com/v0/callsign/"+encodeURIComponent(n));if(!r.ok)return{exact:false,legs:[],keyErr};const j=await r.json(),fr=j&&j.response&&j.response.flightroute;
- if(!fr)return{exact:false,legs:[],keyErr};
- return{exact:false,keyErr,legs:[{from:fr.origin.iata_code,to:fr.destination.iata_code,fromA:normA(fr.origin),toA:normA(fr.destination),airline:fr.airline&&fr.airline.name}]}}
+const LKC=new Map();
+function withTimeout(signal,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(new DOMException("timeout","TimeoutError")),ms);const on=()=>c.abort(signal.reason);if(signal){if(signal.aborted)c.abort(signal.reason);else signal.addEventListener("abort",on,{once:true})}return{signal:c.signal,done:()=>{clearTimeout(t);if(signal)signal.removeEventListener("abort",on)}}}
+async function exactLookup(n,date,key,signal){const ck="x|"+n+"|"+date;if(LKC.has(ck))return LKC.get(ck);const w=withTimeout(signal,8000);
+ try{const r=await fetch(`https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(n)}/${encodeURIComponent(date)}?withAircraftImage=false&withLocation=false&dateLocalRole=Departure`,{headers:{"X-RapidAPI-Key":key,"X-RapidAPI-Host":"aerodatabox.p.rapidapi.com"},signal:w.signal});
+  let res;if(r.status===204||r.status===404)res={exact:true,legs:[]};
+  else if(r.ok){const j=await r.json();const arr=Array.isArray(j)?j:[j];res={exact:true,legs:arr.filter(x=>x&&x.departure&&x.arrival).map(x=>({from:(x.departure.airport||{}).iata,to:(x.arrival.airport||{}).iata,fromA:normA(x.departure.airport),toA:normA(x.arrival.airport),dep:(x.departure.scheduledTime||{}).local,arr:(x.arrival.scheduledTime||{}).local,airline:(x.airline||{}).name,aircraft:(x.aircraft||{}).model,status:x.status&&x.status!=="Unknown"?x.status:""}))}}
+  else return{err:r.status===401||r.status===403?"lookup key not accepted":r.status===429?"monthly lookup limit reached":"that date may be out of range"};
+  LKC.set(ck,res);return res}
+ catch(e){if(signal&&signal.aborted)throw e;return{err:e&&e.name==="TimeoutError"||String(e&&e.message||e).includes("timeout")?"took too long":"network error"}}finally{w.done()}}
+async function routeLookup(n,signal){const ck="r|"+n;if(LKC.has(ck))return LKC.get(ck);const w=withTimeout(signal,6000);
+ try{const r=await fetch("https://api.adsbdb.com/v0/callsign/"+encodeURIComponent(n),{signal:w.signal});let res={exact:false,legs:[]};
+  if(r.ok){const j=await r.json(),fr=j&&j.response&&j.response.flightroute;if(fr)res={exact:false,legs:[{from:fr.origin.iata_code,to:fr.destination.iata_code,fromA:normA(fr.origin),toA:normA(fr.destination),airline:fr.airline&&fr.airline.name}]}}
+  LKC.set(ck,res);return res}
+ catch(e){if(signal&&signal.aborted)throw e;return{exact:false,legs:[]}}finally{w.done()}}
+async function routeSearch(fr,to,date,signal){const key=S.settings&&S.settings.adbKey,ck="a|"+fr+"|"+to+"|"+date;if(LKC.has(ck))return LKC.get(ck);
+ const half=async(a,b)=>{const w=withTimeout(signal,10000);try{const r=await fetch(`https://aerodatabox.p.rapidapi.com/flights/airports/iata/${fr}/${date}T${a}/${date}T${b}?withLeg=true&direction=Departure&withCancelled=true&withCodeshared=false&withCargo=false&withPrivate=false&withLocation=false`,{headers:{"X-RapidAPI-Key":key,"X-RapidAPI-Host":"aerodatabox.p.rapidapi.com"},signal:w.signal});
+   if(r.status===204)return[];if(!r.ok)throw {st:r.status};const j=await r.json();return j.departures||[]}finally{w.done()}};
+ try{const [m,e]=await Promise.all([half("00:00","11:59"),half("12:00","23:59")]);const seen=new Set();
+  const legs=m.concat(e).map(x=>{const dp=x.departure||x.movement||{},ar=x.arrival||{},dest=(ar.airport&&ar.airport.iata)||(x.movement&&x.movement.airport&&x.movement.airport.iata);
+    return{number:x.number,from:fr,to:dest,fromA:normA(dp.airport&&dp.airport.iata===fr?dp.airport:null),toA:normA(ar.airport||(x.movement&&x.movement.airport)),dep:(dp.scheduledTime||{}).local,arr:(ar.scheduledTime||{}).local,airline:(x.airline||{}).name,aircraft:(x.aircraft||{}).model,status:x.status&&x.status!=="Unknown"&&x.status!=="Expected"?x.status:""}})
+   .filter(l=>l.to===to&&l.number&&!seen.has(l.number)&&seen.add(l.number)).sort((a,b)=>String(a.dep).localeCompare(String(b.dep)));
+  const res={exact:true,legs};LKC.set(ck,res);return res}
+ catch(e){if(signal&&signal.aborted)throw e;const st=e&&e.st;return{err:st===401||st===403?"lookup key not accepted, or your plan doesn't include airport schedules":st===429?"monthly lookup limit reached":st===400?"that date is outside what the lookup service covers":e&&e.name==="TimeoutError"?"it took too long":"network error"}}}
+/* runs both lookups at once; onUpdate gets the route first, then the exact result */
+async function lookupFlight(num,date,signal,onUpdate){const n=String(num).replace(/\s+/g,"").toUpperCase(),key=S.settings&&S.settings.adbKey;
+ const ex=key&&date?exactLookup(n,date,key,signal):null,rt=routeLookup(n,signal);
+ if(!ex)return rt;
+ let exactDone=false;rt.then(r=>{if(!exactDone&&r.legs.length&&onUpdate&&!(signal&&signal.aborted))onUpdate({...r,pending:true})}).catch(()=>{});
+ const x=await ex;exactDone=true;
+ if(x.err){const r=await rt;return{...r,keyErr:x.err}}
+ return x}
 function keyForm(){const k=(S.settings&&S.settings.adbKey)||"";
  open(`<h2>Flight lookup key</h2><p class="lkmsg" style="margin-top:0">For exact flights by date (airports, times, aircraft), Trippie uses AeroDataBox. Its free plan covers a few hundred lookups a month.</p>
  <ol class="lkmsg" style="padding-left:18px;margin:6px 0 14px"><li>Sign in at <b>rapidapi.com</b> and open the <b>AeroDataBox</b> API.</li><li>Subscribe to the free <b>Basic</b> plan.</li><li>Copy your <b>X-RapidAPI-Key</b> and paste it here.</li></ol>
