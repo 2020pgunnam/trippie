@@ -21,8 +21,8 @@ button{cursor:pointer;border:0;background:none}
 <script>window.fbReady=new Promise(r=>window.__fbr=r);</script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut,reauthenticateWithPopup} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,collectionGroup,query,where,getDocs,doc,setDoc,deleteDoc,onSnapshot,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyC52x7gYP8v2yMmFwrawOStMtTfCVVT50U",authDomain:(/\.(web\.app|firebaseapp\.com)$/.test(location.hostname)?location.hostname:"trippie-62d14.firebaseapp.com"),projectId:"trippie-62d14",storageBucket:"trippie-62d14.firebasestorage.app",messagingSenderId:"614838694254",appId:"1:614838694254:web:a9c182161cf4a59732917f",measurementId:"G-76Z20RDVRQ"};
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
 let fs;try{fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){fs=initializeFirestore(app,{})}
@@ -32,6 +32,16 @@ window.__fbr({
  onUser:cb=>onAuthStateChanged(auth,cb),
  signIn:async()=>{try{await signInWithPopup(auth,prov)}catch(e){if(e&&(e.code==="auth/popup-blocked"||e.code==="auth/operation-not-supported-in-this-environment"))await signInWithRedirect(auth,prov);else throw e}},
  signOut:()=>signOut(auth),
+ /* shared-data helpers: paths are arrays of segments */
+ setAt:(p,d,merge)=>setDoc(doc(fs,...p),d,merge?{merge:true}:undefined),
+ delAt:p=>deleteDoc(doc(fs,...p)),
+ watchCol:(p,cb,err)=>onSnapshot(collection(fs,...p),s=>cb(s.docs.map(d=>({id:d.id,data:d.data()}))),err),
+ watchShared:(col,uid,cb,err)=>onSnapshot(query(collectionGroup(fs,col),where("memberUids","array-contains",uid)),s=>cb(s.docs.map(d=>({id:d.id,owner:d.ref.parent.parent.id,data:d.data()}))),err),
+ findProfile:async email=>{const s=await getDocs(query(collection(fs,"profiles"),where("email","==",String(email).trim().toLowerCase())));return s.docs.map(d=>({uid:d.id,...d.data()}))},
+ batchSet:async ops=>{for(let i=0;i<ops.length;i+=400){const b=writeBatch(fs);ops.slice(i,i+400).forEach(([p,d])=>b.set(doc(fs,...p),d));await b.commit()}},
+ /* one-hour Google access token for Calendar/Drive, asked for only when the person connects them */
+ googleToken:async scopes=>{const pr=new GoogleAuthProvider();scopes.forEach(s=>pr.addScope(s));pr.setCustomParameters({prompt:"consent",login_hint:auth.currentUser&&auth.currentUser.email||""});
+  const r=await reauthenticateWithPopup(auth.currentUser,pr);const c=GoogleAuthProvider.credentialFromResult(r);return c&&c.accessToken},
  store:uid=>{const ref=p=>doc(fs,"users",uid,...p.split("/"));return{
   doc:p=>({set:d=>setDoc(ref(p),d),delete:()=>deleteDoc(ref(p))}),
   collection:c=>({onSnapshot:(cb,err)=>onSnapshot(collection(fs,"users",uid,c),{includeMetadataChanges:false},s=>cb({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()})),metadata:s.metadata}),err)}),
@@ -188,6 +198,21 @@ window.__fbr({
 .fg .full{grid-column:1/-1}
 .fg input,.fg select,.fg textarea{min-height:44px;border:0;border-radius:12px;padding:8px 12px;background:var(--card);color:var(--ink);font-weight:500}
 .fg textarea{min-height:80px}
+.pav{display:inline-grid;place-items:center;border-radius:50%;background:#3a3c46;color:#fff;font-weight:600;object-fit:cover;flex:none}
+.ppl li{grid-template-columns:36px minmax(0,1fr) auto}.rb{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px;display:inline-flex;align-items:center;gap:6px}.btn.ic{width:36px;padding:0;justify-content:center;font-size:18px}
+a.btn{text-decoration:none;color:var(--ink)}
+.ppl-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pchip{display:inline-flex;align-items:center;gap:6px;background:#2d2f37;border-radius:999px;padding:3px 10px 3px 3px;font-size:13px;font-weight:500}
+.pfs{border:0;padding:0;margin:4px 0 0;display:grid;gap:8px}.pfs legend{font-size:13px;font-weight:500;color:var(--mute);padding:0;margin-bottom:6px}
+.pick{display:flex;flex-wrap:wrap;gap:6px}.pk{display:inline-flex!important;grid-auto-flow:column;align-items:center;gap:6px;background:var(--card);border-radius:999px;padding:4px 12px 4px 6px;min-height:40px;color:var(--ink)!important;cursor:pointer}
+.pk input{width:18px;height:18px;min-height:0!important;accent-color:#3f7cf0}
+.gic{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;color:#fff;font-weight:700;font-size:14px;flex:none}
+.btn .gic{width:22px;height:22px;font-size:12px;border-radius:6px}
+.sec .lnk{color:var(--blue2);font-weight:500;font-size:14px;min-height:32px}
+.viewer{position:fixed;inset:16px;z-index:30;background:#16171b;border-radius:20px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.viewer[hidden]{display:none}.vbar{display:flex;align-items:center;gap:8px;padding:10px 12px}.vbar h3{flex:1;margin:0;font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.viewer iframe{flex:1;border:0;background:#fff;width:100%}
+#avBtn{position:relative}#avBtn[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;top:-2px;right:-2px;min-width:18px;height:18px;border-radius:9px;background:#ff453a;color:#fff;font-size:11px;font-weight:600;display:grid;place-items:center;padding:0 4px}
 .seg{display:flex;background:var(--card);border-radius:12px;padding:4px;margin:0 0 12px}
 .seg button{flex:1;min-height:38px;border-radius:9px;font-weight:500;color:var(--mute)}
 .seg button[aria-checked="true"]{background:#3a3c46;color:var(--ink)}
@@ -291,12 +316,14 @@ window.__fbr({
  <div class="lerr" id="lerr"></div>
 </div></div>
 <div id="menu" hidden role="menu"><div class="who"><b id="mName"></b><span id="mMail"></span></div>
+ <button role="menuitem" id="mFriends">Friends</button>
  <button role="menuitem" id="mKey">Flight lookup key</button>
  <button role="menuitem" id="mImport">Import data from a file</button>
  <button role="menuitem" id="mExport">Download a backup</button>
  <button role="menuitem" id="mOut">Sign out</button>
  <input type="file" id="impFile" accept="application/json,.json" hidden>
 </div>
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Preview"><div class="vbar"><h3></h3><a class="btn sm" target="_blank" rel="noopener">Open in new tab</a><button class="btn sm" id="vClose">Close</button></div><iframe title="Preview" referrerpolicy="no-referrer-when-downgrade" allow="fullscreen"></iframe></div>
 <div class="modal" id="modal" hidden><form class="sheet" id="form"></form></div>
 <div class="toast" id="toast" hidden><span id="tmsg"></span><button id="undo" type="button">Undo</button></div>
 
@@ -313,7 +340,7 @@ const PI={hotel:"BED",food:"EAT",activity:"DO",transport:"GO",other:"•"};
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const S={settings:{},trips:{},flights:{},plans:{},airports:{},year:"all",q:"",sel:null,ready:{}};
+const S={friends:{},inbox:{},sh:{trips:{},flights:{},plans:{}},settings:{},trips:{},flights:{},plans:{},airports:{},year:"all",q:"",sel:null,ready:{}};
 let db=null,lastDel=null,tTimer=null;
 
 const ap=c=>S.airports[c]?[S.airports[c].lat,S.airports[c].lon,S.airports[c].city,S.airports[c].country]:AP[c];
@@ -582,15 +609,104 @@ function vTrips(){const F=fl(),P=pl();let h="",y="";
  tr().forEach(t=>{const ty=(t.start||"").slice(0,4);if(ty!==y){y=ty;h+=`<div class="sec"><b>${esc(ty)}</b></div>`}
   const fs=F.filter(f=>f.tripId===t.id),mi=fs.reduce((s,f)=>s+(miles(f.from,f.to)||0),0),np=P.filter(p=>p.tripId===t.id).length;
   const stops=[...new Set(fs.flatMap(f=>[f.from,f.to]))];
-  h+=`<button class="tc" data-t="${esc(t.id)}"><h3>${esc(t.name)}${(t.start||"")>todayS()?`<span class="up">In ${daysTo(t.start)} days</span>`:""}</h3><div class="m">${sd(t.start)} – ${sd(t.end)}${t.where?" · "+esc(t.where):""} · ${fs.length?fs.length+" flight"+(fs.length===1?"":"s"):esc(KIND[t.kind]||"No flights")}${mi?" · "+mi.toLocaleString()+" mi":""}${np?" · "+np+" plan"+(np>1?"s":""):""}</div>${t.notes?`<p class="nt">${esc(t.notes)}</p>`:""}${stops.length?`<div class="pills">${stops.slice(0,8).map(c=>`<span>${esc(c)}</span>`).join("")}</div>`:""}</button>`});
+  h+=`<button class="tc" data-t="${esc(t.id)}"><h3>${esc(t.name)}${(t.start||"")>todayS()?`<span class="up">In ${daysTo(t.start)} days</span>`:""}</h3><div class="m">${sd(t.start)} – ${sd(t.end)}${t.where?" · "+esc(t.where):""} · ${fs.length?fs.length+" flight"+(fs.length===1?"":"s"):esc(KIND[t.kind]||"No flights")}${mi?" · "+mi.toLocaleString()+" mi":""}${np?" · "+np+" plan"+(np>1?"s":""):""}</div>${t.notes?`<p class="nt">${esc(t.notes)}</p>`:""}${peopleRow(t)}${stops.length?`<div class="pills">${stops.slice(0,8).map(c=>`<span>${esc(c)}</span>`).join("")}</div>`:""}</button>`});
+ const shs=Object.entries(S.sh.trips).sort((a,b)=>(b[1].start||"").localeCompare(a[1].start||""));
+ if(shs.length)h+=`<div class="sec"><b>Shared with you</b></div>`+shs.map(([k,t])=>`<button class="tc" data-st="${esc(k)}"><h3>${esc(t.name)}</h3><div class="m">${sd(t.start)} – ${sd(t.end)} · from ${esc(t.ownerName||"a friend")}</div>${peopleRow(t)}</button>`).join("");
  return h||`<div class="empty"><b>No trips yet</b>Tap + to start one.</div>`}
 function vTrip(id){const t=S.trips[id];if(!t)return vTrips();const fs=fl().filter(f=>f.tripId===id),ps=pl().filter(p=>p.tripId===id),mi=fs.reduce((s,f)=>s+(miles(f.from,f.to)||0),0);
  return `<button class="back" data-back>‹ Back</button>
  <div class="hero"><h2 style="margin:0;font-size:26px;font-weight:600">${esc(t.name)}</h2><div class="cy">${esc(fd(t.start))} – ${esc(fd(t.end,1))}${t.where?" · "+esc(t.where):""}${!fs.length&&t.kind?" · "+esc(KIND[t.kind]||""):""}</div>
- <div class="kv"><div><span>FLIGHTS</span><b>${fs.length}</b></div><div><span>DISTANCE</span><b>${mi.toLocaleString()} mi</b></div><div><span>IN THE AIR</span><b>${mi?dur(fs.reduce((s,f)=>s+hrs(miles(f.from,f.to)),0)):"—"}</b></div><div><span>PLANS</span><b>${ps.length}</b></div></div>${t.notes?`<p class="cy" style="margin:12px 0 0">${esc(t.notes)}</p>`:""}</div>
+ ${peopleRow(t)}<div class="kv"><div><span>FLIGHTS</span><b>${fs.length}</b></div><div><span>DISTANCE</span><b>${mi.toLocaleString()} mi</b></div><div><span>IN THE AIR</span><b>${mi?dur(fs.reduce((s,f)=>s+hrs(miles(f.from,f.to)),0)):"—"}</b></div><div><span>PLANS</span><b>${ps.length}</b></div></div>${t.notes?`<p class="cy" style="margin:12px 0 0">${esc(t.notes)}</p>`:""}</div>
  <div class="btns"><button class="btn pri" data-apt="${esc(id)}">Add plan</button><button class="btn" data-aft="${esc(id)}">Add flight</button><button class="btn" data-et="${esc(id)}">Edit trip</button></div>
  <div class="sec"><b>Flights</b></div>${fs.map(f=>`<button class="legrow" data-f="${esc(f.id)}"><div><b>${esc(f.from)} → ${esc(f.to)}</b><br><span>${esc(city(f.from))} to ${esc(city(f.to))}</span></div><div style="text-align:end"><b>${esc(sd(f.date))}</b><br><span>${esc(f.flight||airline(f))}</span></div></button>`).join("")||`<p class="status">No flights in this trip yet.</p>`}
- <div class="sec"><b>Plans</b></div>${plansList(ps,true)}`}
+ <div class="sec"><b>Plans</b></div>${plansList(ps,true)}
+ <div class="sec"><b>Google &amp; links</b><button class="lnk" data-al="${esc(id)}">Attach link</button></div>${linksList(t,id,false)}${gSection(id)}`}
+
+/* ---------- people, friends, sharing, Google ---------- */
+let softT;function rerenderSoft(){clearTimeout(softT);softT=setTimeout(()=>{if($("#modal").hidden)render(false);else if(FRV&&$("#form").dataset.v==="friends")friendsForm()},60)}
+function badge(){const n=Object.keys(S.inbox).length,b=$("#avBtn");if(b)b.dataset.n=n?String(n):"";const m=$("#mFriends");if(m)m.textContent=n?`Friends (${n} request${n>1?"s":""})`:"Friends"}
+const avatar=(p,sz)=>{const n=(p&&p.name)||"?",ini=n.split(/\s+/).map(s=>s[0]).slice(0,2).join("").toUpperCase();return p&&p.photo&&/^https:\/\//.test(p.photo)?`<img class="pav" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" style="width:${sz}px;height:${sz}px">`:`<span class="pav" style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz*.4)}px">${esc(ini)}</span>`};
+const friendList=()=>Object.entries(S.friends).filter(([,f])=>f.status==="friends").map(([uid,f])=>({uid,...f})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+let FRV=false;
+function friendsForm(){FRV=true;const inb=Object.entries(S.inbox),fr=friendList(),sent=Object.entries(S.friends).filter(([,f])=>f.status==="sent");
+ const row=(uid,p,btns)=>`<li>${avatar(p,36)}<div><b>${esc(p.name||p.email)}</b><small>${esc(p.email||"")}</small></div><div class="rb">${btns}</div></li>`;
+ open(`<h2>Friends</h2>
+ <div class="fg"><label class="full">Add a friend by email<input name="email" type="email" placeholder="friend@gmail.com" autocomplete="off"></label></div>
+ <div class="lkrow" style="margin-top:8px"><button type="button" class="lkbtn" data-fr="add">Send request</button><span class="lkhint">They need to have signed in to Trippie once.</span></div><p class="lkmsg" id="frMsg" aria-live="polite"></p>
+ ${inb.length?`<div class="sec"><b>Requests</b></div><ul class="plans ppl">${inb.map(([uid,p])=>row(uid,p,`<button type="button" class="btn pri sm" data-fr="ok" data-u="${esc(uid)}">Accept</button><button type="button" class="btn sm" data-fr="no" data-u="${esc(uid)}">Decline</button>`)).join("")}</ul>`:""}
+ <div class="sec"><b>Your friends</b></div>${fr.length?`<ul class="plans ppl">${fr.map(f=>row(f.uid,f,`<button type="button" class="btn sm" data-fr="rm" data-u="${esc(f.uid)}" aria-label="Remove ${esc(f.name)}">Remove</button>`)).join("")}</ul>`:`<p class="status">No friends yet. Add someone by email above.</p>`}
+ ${sent.length?`<div class="sec"><b>Waiting for them to accept</b></div><ul class="plans ppl">${sent.map(([uid,p])=>row(uid,p,`<button type="button" class="btn sm" data-fr="cx" data-u="${esc(uid)}">Cancel</button>`)).join("")}</ul>`:""}
+ <div class="acts"><span class="sp"></span><button type="button" class="btn pri" data-x="cancel">Done</button></div>`,null);
+ const F=$("#form");F.dataset.v="friends";const em=F.elements.email;em.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();F.querySelector('[data-fr="add"]').click()}});
+ F.querySelectorAll("[data-fr]").forEach(b=>b.onclick=async()=>{const a=b.dataset.fr,uid=b.dataset.u,msg=$("#frMsg"),mine={name:ME.name,photo:ME.photo,email:ME.email.toLowerCase()};b.disabled=true;
+  try{if(a==="add"){const e=em.value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(e)){msg.textContent="Enter an email address.";return}
+    if(e===ME.email.toLowerCase()){msg.textContent="That's you.";return}
+    const found=await FB.findProfile(e);if(!found.length){msg.textContent="No Trippie account uses that email yet. Ask them to open trippie.web.app and sign in once, then try again.";return}
+    const p=found[0];if(S.friends[p.uid]&&S.friends[p.uid].status==="friends"){msg.textContent="You're already friends.";return}
+    if(S.inbox[p.uid]){await accept(p.uid,S.inbox[p.uid],mine);msg.textContent="You're now friends with "+p.name+".";return}
+    await FB.setAt(["users",ME.uid,"friends",p.uid],{name:p.name,photo:p.photo||"",email:p.email,status:"sent"});
+    await FB.setAt(["users",p.uid,"inbox",ME.uid],{...mine,at:Date.now()});em.value="";toast("Request sent to "+p.name+".")}
+   else if(a==="ok")await accept(uid,S.inbox[uid],mine);
+   else if(a==="no"){await FB.delAt(["users",ME.uid,"inbox",uid]);await FB.delAt(["users",uid,"friends",ME.uid]).catch(()=>{})}
+   else if(a==="rm"){if(!confirmRm(b))return;await FB.delAt(["users",ME.uid,"friends",uid]);await FB.delAt(["users",uid,"friends",ME.uid]).catch(()=>{})}
+   else if(a==="cx"){await FB.delAt(["users",ME.uid,"friends",uid]);await FB.delAt(["users",uid,"inbox",ME.uid]).catch(()=>{})}}
+  catch(e){console.warn(e);msg.textContent="That didn't work. Try again in a moment."}finally{b.disabled=false}})}
+function confirmRm(b){if(b.dataset.sure)return true;b.dataset.sure=1;b.textContent="Tap to confirm";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent="Remove"}},3000);return false}
+async function accept(uid,p,mine){await FB.setAt(["users",ME.uid,"friends",uid],{name:p.name,photo:p.photo||"",email:p.email||"",status:"friends"});
+ await FB.setAt(["users",uid,"friends",ME.uid],{...mine,status:"friends"}).catch(()=>{});await FB.delAt(["users",ME.uid,"inbox",uid]);toast("You're now friends with "+p.name+".")}
+
+/* links to Google apps (or anything) on a trip */
+const GK={docs:["Docs","#4285f4","D"],sheets:["Sheets","#0f9d58","S"],slides:["Slides","#f4b400","P"],forms:["Forms","#7248b9","F"],drive:["Drive","#1a73e8","▲"],folder:["Drive folder","#5f6368","▤"],photos:["Photos","#ea4335","✿"],maps:["Maps","#34a853","⌖"],mymaps:["My Maps","#34a853","⌖"],calendar:["Calendar","#1a73e8","▦"],gmail:["Gmail","#ea4335","✉"],link:["Link","#6b7080","↗"]};
+function linkInfo(url){let u;try{u=new URL(url)}catch(e){return{kind:"link"}}const H=u.hostname,P=u.pathname;let m;
+ if(H==="docs.google.com"){const t=(P.match(/^\/(document|spreadsheets|presentation|forms)\//)||[])[1],id=(P.match(/\/d\/(?:e\/)?([\w-]+)/)||[])[1];const kind={document:"docs",spreadsheets:"sheets",presentation:"slides",forms:"forms"}[t]||"drive";
+  return{kind,embed:id&&t?(t==="forms"?`https://docs.google.com/forms/d/${P.includes("/d/e/")?"e/":""}${id}/viewform?embedded=true`:`https://docs.google.com/${t}/d/${id}/preview`):null}}
+ if(H==="drive.google.com"){if((m=P.match(/\/folders\/([\w-]+)/)))return{kind:"folder",embed:`https://drive.google.com/embeddedfolderview?id=${m[1]}#grid`};const id=(P.match(/\/d\/([\w-]+)/)||[])[1]||u.searchParams.get("id");return{kind:"drive",embed:id?`https://drive.google.com/file/d/${id}/preview`:null}}
+ if(/(^|\.)photos\.(google\.com|app\.goo\.gl)$/.test(H)||H==="photos.app.goo.gl")return{kind:"photos"};
+ if((H.endsWith("google.com")&&P.startsWith("/maps/d/"))){const mid=u.searchParams.get("mid");return{kind:"mymaps",embed:mid?`https://www.google.com/maps/d/embed?mid=${encodeURIComponent(mid)}`:null}}
+ if(H==="maps.app.goo.gl"||(H.endsWith("google.com")&&P.startsWith("/maps"))||(H==="goo.gl"&&P.startsWith("/maps")))return{kind:"maps"};
+ if(H==="calendar.google.com")return{kind:"calendar"};if(H==="mail.google.com")return{kind:"gmail"};return{kind:"link"}}
+const gIcon=k=>{const g=GK[k]||GK.link;return `<span class="gic" style="background:${g[1]}" aria-hidden="true">${g[2]}</span>`};
+function linksList(t,tid,ro){const L=t.links||[];if(!L.length)return ro?"":`<p class="status">Attach Google Docs, Sheets, Drive folders, Photos albums, Maps lists or any link.</p>`;
+ return `<ul class="plans">${L.map((l,i)=>{const inf=linkInfo(l.url);return `<li>${gIcon(inf.kind)}<div><b>${esc(l.title||(GK[inf.kind]||GK.link)[0])}</b><small>${esc((GK[inf.kind]||GK.link)[0])}${l.note?" · "+esc(l.note):""}</small></div><div class="rb">${inf.embed?`<button class="btn sm" data-view="${i}" data-vt="${esc(tid)}">View</button>`:""}<a class="btn sm" href="${esc(l.url)}" target="_blank" rel="noopener">Open</a>${ro?"":`<button class="btn sm ic" data-rml="${i}" data-vt="${esc(tid)}" aria-label="Remove ${esc(l.title||"link")}">×</button>`}</div></li>`}).join("")}</ul>`}
+function linkForm(tid){const t=S.trips[tid];
+ open(`<h2>Attach a link</h2><div class="fg"><label class="full">Link<input name="url" type="url" required placeholder="Paste a Google Docs, Sheets, Drive, Photos or Maps link"></label>
+ <label class="full">Name<input name="title" placeholder="Optional, e.g. Itinerary"></label></div><p class="lkmsg" id="lkKind"></p>${acts("")}`,
+ d=>{const url=d.url.trim();if(!/^https?:\/\//i.test(url)){toast("Links need to start with https://");return}save("trips",tid,{...t,links:[...(t.links||[]),{url,title:d.title.trim()}]})});
+ const F=$("#form");F.elements.url.addEventListener("input",()=>{const k=linkInfo(F.elements.url.value.trim()).kind;$("#lkKind").textContent=F.elements.url.value?(GK[k]||GK.link)[0]+(linkInfo(F.elements.url.value.trim()).embed?" · can preview inside Trippie":""):""})}
+function viewLink(url,title){const inf=linkInfo(url);const v=$("#viewer");v.querySelector("h3").textContent=title||"";v.querySelector("a").href=url;const fr=v.querySelector("iframe");fr.src=inf.embed||"about:blank";v.hidden=false;v.querySelector("button").focus()}
+
+/* Google Calendar + Drive for a trip (asks for read-only access the first time) */
+const GT={tok:null,exp:0};
+async function gtoken(){if(GT.tok&&Date.now()<GT.exp)return GT.tok;const t=await FB.googleToken(["https://www.googleapis.com/auth/calendar.readonly","https://www.googleapis.com/auth/drive.metadata.readonly"]);if(!t)throw new Error("no token");GT.tok=t;GT.exp=Date.now()+50*60e3;return t}
+async function gget(url){const t=await gtoken();const r=await fetch(url,{headers:{Authorization:"Bearer "+t}});if(r.status===401){GT.tok=null;throw new Error("expired")}
+ if(!r.ok){let j={};try{j=await r.json()}catch(e){}const reason=(((j.error||{}).errors||[])[0]||{}).reason||((j.error||{}).status)||"";const e=new Error(reason||("HTTP "+r.status));e.api=url.includes("calendar")?"calendar":"drive";throw e}return r.json()}
+const GA={};
+async function gPanel(tid,what){const t=S.trips[tid];GA[tid]=GA[tid]||{};const st=GA[tid];st[what]={loading:true};render(false);
+ try{if(what==="cal"){const a=new Date(t.start+"T00:00:00"),b=new Date((t.end||t.start)+"T23:59:59");
+   const j=await gget(`https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=50&timeMin=${encodeURIComponent(a.toISOString())}&timeMax=${encodeURIComponent(b.toISOString())}`);
+   st.cal={items:(j.items||[]).map(e=>({title:e.summary||"(No title)",when:e.start&&(e.start.dateTime||e.start.date),allDay:!!(e.start&&e.start.date),where:e.location||"",url:e.htmlLink}))}}
+  else{const words=(t.name||"").replace(/[^\w\s]/g," ").split(/\s+/).filter(w=>w.length>2&&!/^(and|the|for|trip)$/i.test(w)).slice(0,3);if(!words.length)words.push(t.name||"trip");
+   const q="trashed=false and ("+words.map(w=>`name contains '${w.replace(/'/g,"\\'")}' or fullText contains '${w.replace(/'/g,"\\'")}'`).join(" or ")+")";
+   const j=await gget(`https://www.googleapis.com/drive/v3/files?pageSize=15&orderBy=modifiedTime desc&fields=files(id,name,mimeType,webViewLink,modifiedTime)&q=${encodeURIComponent(q)}`);
+   st.drive={items:(j.files||[]).map(f=>({title:f.name,url:f.webViewLink,when:f.modifiedTime}))}}}
+ catch(e){const m=String(e&&e.message||e);st[what]={err:/accessNotConfigured|SERVICE_DISABLED|PERMISSION_DENIED/i.test(m)?(what==="cal"?"cal-off":"drive-off"):/popup|cancel|closed/i.test(m)?"canceled":/insufficient|scope/i.test(m)?"scope":"other"}}
+ render(false)}
+function gSection(tid){const st=GA[tid]||{};const t=S.trips[tid],have=new Set((t.links||[]).map(l=>l.url));
+ const errMsg=e=>e==="cal-off"?`Turn on the Google Calendar API for project trippie-62d14 (<a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=trippie-62d14" target="_blank" rel="noopener">enable it here</a>), then try again.`:e==="drive-off"?`Turn on the Google Drive API for project trippie-62d14 (<a href="https://console.cloud.google.com/apis/library/drive.googleapis.com?project=trippie-62d14" target="_blank" rel="noopener">enable it here</a>), then try again.`:e==="canceled"?"Google access wasn't granted.":e==="scope"?"Google didn't grant read access. Try again and tick both boxes.":"Couldn't reach Google. Try again.";
+ const list=(x,kind)=>x.loading?`<p class="lkmsg"><span class="spin" aria-hidden="true"></span>Loading…</p>`:x.err?`<p class="lkmsg">${errMsg(x.err)}</p>`:x.items.length?`<ul class="plans">${x.items.map(i=>`<li>${gIcon(kind)}<div><b>${esc(i.title)}</b><small>${esc(kind==="calendar"?(i.allDay?sd(i.when.slice(0,10)):new Date(i.when).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})):"Edited "+sd((i.when||"").slice(0,10)))}${i.where?" · "+esc(i.where):""}</small></div><div class="rb"><a class="btn sm" href="${esc(i.url)}" target="_blank" rel="noopener">Open</a>${have.has(i.url)?`<span class="lkhint">Attached</span>`:`<button class="btn sm" data-gatt="${esc(tid)}" data-u="${esc(i.url)}" data-n="${esc(i.title)}">Attach</button>`}</div></li>`).join("")}</ul>`:`<p class="status">${kind==="calendar"?"No calendar events during this trip.":"No Drive files match this trip's name."}</p>`;
+ return `<div class="btns" style="margin-top:6px"><button class="btn" data-gcal="${esc(tid)}">${gIcon("calendar")} ${st.cal?"Refresh":"Show"} Calendar for these dates</button><button class="btn" data-gdrv="${esc(tid)}">${gIcon("drive")} Find in Drive</button></div>
+ ${st.cal?`<div class="sec"><b>Google Calendar</b></div>`+list(st.cal,"calendar"):""}${st.drive?`<div class="sec"><b>Matching Drive files</b></div>`+list(st.drive,"drive"):""}`}
+function peopleRow(t){const pp=t.people||[];if(!pp.length)return "";return `<div class="ppl-row">${pp.map(p=>`<span class="pchip">${avatar(p,22)}${esc(p.name)}</span>`).join("")}</div>`}
+
+/* trips other people shared with you (read-only) */
+function vShared(key){const t=S.sh.trips[key];if(!t){S.sel=null;return vTrips()}const own=t.owner,fs=Object.values(S.sh.flights).filter(f=>f.owner===own&&f.tripId===t.id).sort((a,b)=>(a.date||"").localeCompare(b.date||"")),ps=Object.values(S.sh.plans).filter(p=>p.owner===own&&p.tripId===t.id).sort((a,b)=>(a.date||"9").localeCompare(b.date||"9"));
+ const mi=fs.reduce((s,f)=>s+(miles(f.from,f.to)||0),0);
+ return `<button class="back" data-back>‹ Back</button>
+ <div class="hero"><div class="lkhint" style="margin-bottom:4px">Shared by ${esc(t.ownerName||"a friend")}</div><h2 style="margin:0;font-size:26px;font-weight:600">${esc(t.name)}</h2><div class="cy">${esc(fd(t.start))} – ${esc(fd(t.end,1))}${t.where?" · "+esc(t.where):""}</div>
+ ${peopleRow(t)}<div class="kv"><div><span>FLIGHTS</span><b>${fs.length}</b></div><div><span>DISTANCE</span><b>${mi.toLocaleString()} mi</b></div><div><span>PLANS</span><b>${ps.length}</b></div></div>${t.notes?`<p class="cy" style="margin:12px 0 0;white-space:pre-line">${esc(t.notes)}</p>`:""}</div>
+ <div class="sec"><b>Flights</b></div>${fs.map(f=>`<div class="legrow"><div><b>${esc(f.from)} → ${esc(f.to)}</b><br><span>${esc(city(f.from))} to ${esc(city(f.to))}</span></div><div style="text-align:end"><b>${esc(sd(f.date))}</b><br><span>${esc(f.flight||airline(f))}</span></div></div>`).join("")||`<p class="status">No flights shared.</p>`}
+ <div class="sec"><b>Plans</b></div>${ps.length?`<ul class="plans">${ps.map(p=>`<li><span class="ico ${esc(p.type)}">${PI[p.type]||"•"}</span><div><b>${esc(p.title)}</b><small>${esc([p.date&&sd(p.date),p.place].filter(Boolean).join(" · "))}</small></div><span></span></li>`).join("")}</ul>`:`<p class="status">No plans shared.</p>`}
+ ${(t.links||[]).length?`<div class="sec"><b>Links</b></div>`+linksList(t,key,true):""}`}
 function stats(list){const o={n:list.length,mi:0,hr:0,aps:{},cs:{},als:{},routes:{},long:0,lf:[]};
  list.forEach(f=>{const m=miles(f.from,f.to);if(m){o.mi+=m;o.hr+=hrs(m);o.lf.push({f,m});if(m>=3000)o.long++}
   [f.from,f.to].forEach(c=>{if(!c)return;o.aps[c]=(o.aps[c]||0)+1;const a=ap(c);if(a)o.cs[a[3]]=1});
@@ -622,7 +738,7 @@ const TT={trips:"My Trips",flights:"Flights",stats:"Stats"};
 function view(){const h=location.hash.slice(1);return TT[h]?h:"trips"}
 function render(fit){const v=view(),b=$("#body"),st=b.scrollTop;$("#ttl").textContent=TT[v];
  document.querySelectorAll(".tabs a").forEach(a=>a.getAttribute("href")==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
- let h;if(S.sel&&S.sel.t==="flight")h=vFlight(S.sel.id);else if(S.sel&&S.sel.t==="trip")h=vTrip(S.sel.id);else h=v==="flights"?vFlights():v==="trips"?vTrips():vStats();
+ let h;if(S.sel&&S.sel.t==="flight")h=vFlight(S.sel.id);else if(S.sel&&S.sel.t==="trip")h=vTrip(S.sel.id);else if(S.sel&&S.sel.t==="strip")h=vShared(S.sel.id);else h=v==="flights"?vFlights():v==="trips"?vTrips():vStats();
  b.innerHTML=h+`<p class="status" id="status">${esc(S.statusMsg||"")}</p>`;if(fit===false)b.scrollTop=st;
  const q=$("#q");if(q){q.oninput=e=>{S.q=e.target.value;const pos=e.target.selectionStart;render(false);const n=$("#q");n.focus();n.setSelectionRange(pos,pos)}}
  const aa=$("#addAp");if(aa)aa.onclick=()=>airportForm();
@@ -630,6 +746,12 @@ function render(fit){const v=view(),b=$("#body"),st=b.scrollTop;$("#ttl").textCo
 addEventListener("hashchange",()=>{S.sel=null;$("#body").scrollTop=0;render()});
 $("#body").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
  if(d.f){S.sel={t:"flight",id:d.f};$("#body").scrollTop=0;render()}else if(d.t){S.sel={t:"trip",id:d.t};$("#body").scrollTop=0;render()}
+ else if(d.st){S.sel={t:"strip",id:d.st};$("#body").scrollTop=0;render()}
+ else if(d.al)linkForm(d.al);
+ else if(d.view){const t=S.trips[d.vt]||S.sh.trips[d.vt];const l=t&&(t.links||[])[+d.view];if(l)viewLink(l.url,l.title||(GK[linkInfo(l.url).kind]||GK.link)[0])}
+ else if(d.rml){const t=S.trips[d.vt];if(t){if(!confirmRm(b))return;const links=(t.links||[]).filter((_,i)=>i!==+d.rml);save("trips",d.vt,{...t,links})}}
+ else if(d.gcal)gPanel(d.gcal,"cal");else if(d.gdrv)gPanel(d.gdrv,"drive");
+ else if(d.gatt){const t=S.trips[d.gatt];if(t)save("trips",d.gatt,{...t,links:[...(t.links||[]),{url:d.u,title:d.n}]})}
  else if("back" in d){const s=S.sel;S.sel=s&&s.t==="flight"&&view()==="trips"&&S.prevTrip?{t:"trip",id:S.prevTrip}:null;render()}
  else if(d.pp){if(d.pp)openPassport(d.pp)}
  else if(d.y){S.year=d.y;render()}
@@ -694,7 +816,9 @@ $("#pps").onclick=async()=>{const o=PP.o,y=PP.y;const t=`My ${y} in the air: ${o
 /* ---------- forms ---------- */
 let saveFn=null,lastFocus=null;
 function open(html,fn){lastFocus=document.activeElement;$("#form").innerHTML=html;saveFn=fn;$("#modal").hidden=false;const i=$("#form").querySelector("input,select,textarea");if(i)i.focus()}
-function close(){if(LK.abort){LK.abort();LK.abort=null}$("#modal").hidden=true;saveFn=null;if(lastFocus&&lastFocus.focus)lastFocus.focus()}
+$("#vClose").onclick=()=>{const v=$("#viewer");v.hidden=true;v.querySelector("iframe").src="about:blank"};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#viewer").hidden)$("#vClose").click()});
+function close(){FRV=false;if($("#form"))delete $("#form").dataset.v;if(LK.abort){LK.abort();LK.abort=null}$("#modal").hidden=true;saveFn=null;if(lastFocus&&lastFocus.focus)lastFocus.focus()}
 let downOnBackdrop=false;
 $("#modal").addEventListener("pointerdown",e=>{downOnBackdrop=e.target.id==="modal"});
 $("#modal").addEventListener("click",e=>{if(e.target.id==="modal"&&downOnBackdrop)close();downOnBackdrop=false});
@@ -805,8 +929,12 @@ function tripForm(id){const t=id?S.trips[id]:{};
  <label>Ends<input name="end" type="date" required value="${esc(t.end)}"></label>
  <label>Where<input name="where" value="${esc(t.where)}" placeholder="City, region or country"></label>
  <label>Getting there<select name="kind">${Object.entries(KIND).map(([k,v])=>`<option value="${k}"${k===(t.kind||"flight")?" selected":""}>${v}</option>`).join("")}</select></label>
- <label class="full">Notes<textarea name="notes">${esc(t.notes)}</textarea></label></div>${acts(id?"trips/"+id:"")}`,
- d=>save("trips",id||nid("t"),{...(id?S.trips[id]:{}),...d}))}
+ <label class="full">Notes<textarea name="notes">${esc(t.notes)}</textarea></label>
+ <fieldset class="full pfs"><legend>People on this trip</legend>${friendList().length?`<div class="pick">${friendList().map(f=>`<label class="pk"><input type="checkbox" name="pf" value="${esc(f.uid)}"${(t.people||[]).some(p=>p.uid===f.uid)?" checked":""}>${avatar(f,24)}<span>${esc(f.name)}</span></label>`).join("")}</div>`:`<p class="lkhint" style="margin:0 0 6px">Add friends from your profile menu to pick them here. Friends you add can see this trip.</p>`}
+ <label>Others (not on Trippie)<input name="others" value="${esc((t.people||[]).filter(p=>!p.uid).map(p=>p.name).join(", "))}" placeholder="Names, separated by commas"></label></fieldset></div>${acts(id?"trips/"+id:"")}`,
+ d=>{const F=$("#form"),uids=[...F.querySelectorAll('input[name="pf"]:checked')].map(i=>i.value);
+  const people=uids.map(u=>{const f=S.friends[u]||{};return{uid:u,name:f.name||"Friend",photo:f.photo||""}}).concat(d.others.split(",").map(s=>s.trim()).filter(Boolean).map(name=>({name})));
+  delete d.others;delete d.pf;save("trips",id||nid("t"),{...(id?S.trips[id]:{}),...d,people,memberUids:uids,ownerName:ME.name})})}
 function planForm(id,trip,flight){const p=id?S.plans[id]:{tripId:trip||"",flightId:flight||"",type:"activity"};
  const fs=fl().filter(f=>p.tripId?f.tripId===p.tripId:f.id===p.flightId);
  open(`<h2>${id?"Edit plan":"Add a plan"}</h2><div class="fg">
@@ -828,8 +956,11 @@ function airportForm(){open(`<h2>Add an airport</h2><div class="fg">
  d=>save("airports",d.code.trim().toUpperCase(),{city:d.city,lat:+d.lat,lon:+d.lon,country:d.country.trim().toUpperCase()}))}
 
 /* ---------- data ---------- */
-async function save(c,id,doc){S[c][id]=doc;render(false);if(!db){toast("Not saved: storage isn't available in this view.");return}
- try{await db.doc(c+"/"+id).set(doc)}catch(e){toast("Couldn't save. Try again.")}}
+async function save(c,id,doc){if((c==="flights"||c==="plans")){const t=doc.tripId&&S.trips[doc.tripId];doc={...doc,memberUids:t&&t.memberUids||[]}}
+ S[c][id]=doc;render(false);if(!db){toast("Not saved: storage isn't available in this view.");return}
+ try{await db.doc(c+"/"+id).set(doc);
+  if(c==="trips"){const mu=doc.memberUids||[],ops=[];["flights","plans"].forEach(k=>Object.entries(S[k]).forEach(([kid,x])=>{if(x.tripId===id&&JSON.stringify(x.memberUids||[])!==JSON.stringify(mu)){const nx={...x,memberUids:mu};S[k][kid]=nx;ops.push([["users",ME.uid,k,kid],nx])}}));if(ops.length)await FB.batchSet(ops)}}
+ catch(e){toast("Couldn't save. Try again.")}}
 async function remove(c,id){const doc=S[c][id];if(!doc)return;const kids=[];
  if(c==="trips"){Object.entries(S.flights).forEach(([k,f])=>{if(f.tripId===id)kids.push(["flights",k,{...f,tripId:""}])});Object.entries(S.plans).forEach(([k,p])=>{if(p.tripId===id)kids.push(["plans",k,{...p,tripId:""}])})}
  if(c==="flights")Object.entries(S.plans).forEach(([k,p])=>{if(p.flightId===id)kids.push(["plans",k,{...p,flightId:""}])});
@@ -846,12 +977,16 @@ let unsubs=[],FB=null,STORE=null;
 function setMe(u){const n=(u.displayName||u.email||"Traveler").trim();ME.name=n;ME.email=u.email||"";ME.ini=n.split(/\s+/).map(s=>s[0]).slice(0,2).join("").toUpperCase();ME.mrz=n.toUpperCase().replace(/[^A-Z ]/g,"").trim().split(/\s+/).join("<");
  const av=$("#avBtn");av.textContent="";if(u.photoURL&&/^https:\/\//.test(u.photoURL)){const im=document.createElement("img");im.src=u.photoURL;im.alt="";im.referrerPolicy="no-referrer";im.onerror=()=>{av.textContent=ME.ini};av.appendChild(im)}else av.textContent=ME.ini;
  $("#mName").textContent=n;$("#mMail").textContent=ME.email}
-function clearData(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];S.trips={};S.flights={};S.plans={};S.airports={};S.ready={};S.sel=null;render(false)}
+function clearData(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];S.friends={};S.inbox={};S.sh={trips:{},flights:{},plans:{}};S.trips={};S.flights={};S.plans={};S.airports={};S.ready={};S.sel=null;render(false)}
 (async()=>{
  FB=await window.fbReady;
  $("#gsign").onclick=async()=>{$("#lerr").textContent="";try{await FB.signIn()}catch(e){const c=e&&e.code||String(e);console.error("sign-in",e);$("#lerr").textContent=c==="auth/popup-closed-by-user"||c==="auth/cancelled-popup-request"?"":"Sign-in failed: "+c}};
  FB.onUser(u=>{clearData();if(!u){$("#login").hidden=false;db=null;return}
-  $("#login").hidden=true;setMe(u);STORE=FB.store(u.uid);db=STORE;let first=true;
+  $("#login").hidden=true;setMe(u);STORE=FB.store(u.uid);db=STORE;let first=true;ME.uid=u.uid;ME.photo=u.photoURL||"";
+  FB.setAt(["profiles",u.uid],{name:ME.name,photo:ME.photo,email:(u.email||"").toLowerCase()}).catch(()=>{});
+  unsubs.push(FB.watchCol(["users",u.uid,"friends"],ds=>{S.friends=Object.fromEntries(ds.map(d=>[d.id,d.data]));rerenderSoft()},()=>{}));
+  unsubs.push(FB.watchCol(["users",u.uid,"inbox"],ds=>{S.inbox=Object.fromEntries(ds.map(d=>[d.id,d.data]));badge();rerenderSoft()},()=>{}));
+  ["trips","flights","plans"].forEach(c=>unsubs.push(FB.watchShared(c,u.uid,ds=>{S.sh[c]=Object.fromEntries(ds.filter(d=>d.owner!==u.uid).map(d=>[d.owner+"~"+d.id,{...d.data,owner:d.owner,id:d.id}]));rerenderSoft()},e=>console.warn("shared "+c,e))));
   S.statusMsg="Loading your trips…";render(false);
   unsubs.push(db.collection("settings").onSnapshot(snap=>{const m=snap.docs.find(d=>d.id==="main");S.settings=m?m.data():{}},()=>{}));
   ["trips","flights","plans","airports"].forEach(c=>unsubs.push(db.collection(c).onSnapshot(snap=>{const o={};snap.docs.forEach(d=>o[d.id]=d.data());S[c]=o;S.ready[c]=1;
@@ -864,6 +999,7 @@ $("#avBtn").onclick=e=>{e.stopPropagation();menu.hidden=!menu.hidden};
 document.addEventListener("click",e=>{if(!menu.hidden&&!menu.contains(e.target))menu.hidden=true});
 $("#mOut").onclick=async()=>{menu.hidden=true;await FB.signOut()};
 $("#mExport").onclick=()=>{menu.hidden=true;const data={app:"trippie",version:1,exported:todayS(),trips:S.trips,flights:S.flights,plans:S.plans,airports:S.airports};const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:"application/json"}));a.download="trippie-backup-"+todayS()+".json";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
+$("#mFriends").onclick=()=>{menu.hidden=true;friendsForm()};
 $("#mKey").onclick=()=>{menu.hidden=true;keyForm()};
 $("#mImport").onclick=()=>{menu.hidden=true;$("#impFile").click()};
 $("#impFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f||!STORE)return;try{const data=JSON.parse(await f.text());if(!data||typeof data!=="object"||!(data.trips||data.flights))throw 0;toast("Importing…");const n=await STORE.importAll(data);toast("Imported "+n+" items.")}catch(err){toast("That file isn't a Trippie backup.")}};

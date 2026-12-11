@@ -1,12 +1,50 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Each person can read and write only their own trips, flights, plans and airports.
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+
+    // Your own trips, flights, plans, airports and settings.
     match /users/{uid}/{collection}/{docId} {
-      allow read, write: if request.auth != null && request.auth.uid == uid
+      allow read, write: if signedIn() && me() == uid
         && collection in ['trips', 'flights', 'plans', 'airports', 'settings']
         && (request.resource == null || request.resource.size() < 200000);
     }
+
+    // Friends: each person keeps their own list. The other person may read the entry about them,
+    // confirm a pending request (status -> 'friends'), or remove it.
+    match /users/{uid}/friends/{fid} {
+      allow read: if signedIn() && (me() == uid || me() == fid);
+      allow create, update: if signedIn() && (me() == uid
+        || (me() == fid && resource != null && request.resource.data.status == 'friends'));
+      allow delete: if signedIn() && (me() == uid || me() == fid);
+    }
+
+    // Friend requests land in the other person's inbox.
+    match /users/{uid}/inbox/{fid} {
+      allow read: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == fid;
+      allow delete: if signedIn() && (me() == uid || me() == fid);
+    }
+
+    // Public profile used to find friends by email: name, photo, email only.
+    match /profiles/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['name', 'photo', 'email']);
+    }
+
+    // People added to a trip can read that trip and its flights and plans (read-only).
+    match /{path=**}/trips/{tid} {
+      allow read: if signedIn() && me() in resource.data.memberUids;
+    }
+    match /{path=**}/flights/{fid} {
+      allow read: if signedIn() && me() in resource.data.memberUids;
+    }
+    match /{path=**}/plans/{pid} {
+      allow read: if signedIn() && me() in resource.data.memberUids;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
