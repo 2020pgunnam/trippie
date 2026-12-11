@@ -23,10 +23,10 @@ button{cursor:pointer;border:0;background:none}
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-const firebaseConfig={apiKey:"AIzaSyC52x7gYP8v2yMmFwrawOStMtTfCVVT50U",authDomain:"trippie-62d14.firebaseapp.com",projectId:"trippie-62d14",storageBucket:"trippie-62d14.firebasestorage.app",messagingSenderId:"614838694254",appId:"1:614838694254:web:a9c182161cf4a59732917f",measurementId:"G-76Z20RDVRQ"};
+const firebaseConfig={apiKey:"AIzaSyC52x7gYP8v2yMmFwrawOStMtTfCVVT50U",authDomain:(/\.(web\.app|firebaseapp\.com)$/.test(location.hostname)?location.hostname:"trippie-62d14.firebaseapp.com"),projectId:"trippie-62d14",storageBucket:"trippie-62d14.firebasestorage.app",messagingSenderId:"614838694254",appId:"1:614838694254:web:a9c182161cf4a59732917f",measurementId:"G-76Z20RDVRQ"};
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
 let fs;try{fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){fs=initializeFirestore(app,{})}
-getRedirectResult(auth).catch(()=>{});
+window.__authErr=null;getRedirectResult(auth).catch(e=>{window.__authErr=e;const el=document.getElementById("lerr");if(el)el.textContent="Sign-in failed: "+(e&&e.code||e)});
 const prov=new GoogleAuthProvider();prov.setCustomParameters({prompt:"select_account"});
 window.__fbr({
  onUser:cb=>onAuthStateChanged(auth,cb),
@@ -676,7 +676,7 @@ function setMe(u){const n=(u.displayName||u.email||"Traveler").trim();ME.name=n;
 function clearData(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];S.trips={};S.flights={};S.plans={};S.airports={};S.ready={};S.sel=null;render(false)}
 (async()=>{
  FB=await window.fbReady;
- $("#gsign").onclick=async()=>{$("#lerr").textContent="";try{await FB.signIn()}catch(e){$("#lerr").textContent=e&&e.code==="auth/popup-closed-by-user"?"":"Couldn't sign in. Try again."}};
+ $("#gsign").onclick=async()=>{$("#lerr").textContent="";try{await FB.signIn()}catch(e){const c=e&&e.code||String(e);console.error("sign-in",e);$("#lerr").textContent=c==="auth/popup-closed-by-user"||c==="auth/cancelled-popup-request"?"":"Sign-in failed: "+c}};
  FB.onUser(u=>{clearData();if(!u){$("#login").hidden=false;db=null;return}
   $("#login").hidden=true;setMe(u);STORE=FB.store(u.uid);db=STORE;let first=true;
   S.statusMsg="Loading your trips…";render(false);
